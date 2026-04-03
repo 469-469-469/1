@@ -29,7 +29,7 @@ class DataGenerator:
         upper = random.choice(string.ascii_uppercase)
         lower = random.choice(string.ascii_lowercase)
         digit = random.choice(string.digits)
-        special = random.choice("!@#$%^&*")
+        special = random.choice("@#$%^&*")
 
         other = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
 

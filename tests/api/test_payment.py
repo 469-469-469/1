@@ -1,5 +1,5 @@
-from tests.api.api_manager import ApiManagerPayment, ApiManagerAuth
-from faker import Faker
+from entities.user import User
+from utils.api.api_manager import ApiManagerPayment, ApiManagerAuth
 import logging
 
 logger = logging.getLogger(__name__)
@@ -7,13 +7,12 @@ logger = logging.getLogger(__name__)
 
 class TestPaymentAPIHappyPath:
 
-    def test_get_user_payment(self, admin_api: ApiManagerAuth, registered_user: dict,
-                              api_manager_payment:ApiManagerPayment):
+    def test_get_user_payment(self, super_admin: User, registered_user: dict):
         # Получение платежей пользователя
         logger.info("Позитивный тест. Получение платежей пользователя")
 
         user_id = registered_user["id"]
-        response = api_manager_payment.payment_api.get_user_id_payment(user_id)
+        response = super_admin.api.payment_api.get_user_id_payment(user_id)
         response_data = response.json()
 
         # Проверки

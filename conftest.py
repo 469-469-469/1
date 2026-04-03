@@ -1,5 +1,6 @@
 import logging
 import os
+
 from dotenv import load_dotenv
 import random
 from faker import Faker
@@ -7,9 +8,12 @@ import pytest
 import requests
 from requests import Session
 
-from constants import REGISTER_ENDPOINT, BASE_URL_AUTH, BASE_URL_MOVIES, MOVIE_ENDPOINT
+from constants import REGISTER_ENDPOINT, BASE_URL_MOVIES, MOVIE_ENDPOINT, BASE_URL_AUTH, BASE_URL_PAYMENT, USER_ENDPOINT
+from constants import Roles
 from custom_requester.custom_requester import CustomRequester
-from tests.api.api_manager import ApiManagerAuth, ApiManagerMovies, ApiManagerPayment
+from entities.user import User
+from resources.user_creds import SuperAdminCreds
+from utils.api.api_manager import ApiManager, ApiManagerMovies, ApiManagerAuth
 from utils.data_generator import DataGenerator
 
 
@@ -30,10 +34,21 @@ def session():
     http_session.close()
 
 
-@pytest.fixture(scope="session")
-def requester(session:Session):
-    """Фикстура для создания экземпляра CustomRequester."""
-    return CustomRequester(session)
+# Для API фильмов
+@pytest.fixture
+def movies_requester(session: requests.Session):
+    return CustomRequester(session, base_url=BASE_URL_MOVIES)
+
+# Для Payment API
+@pytest.fixture
+def payment_requester(session: requests.Session):
+    return CustomRequester(session, base_url=BASE_URL_PAYMENT)
+
+# Для Auth API
+@pytest.fixture
+def auth_requester(session: requests.Session):
+    return CustomRequester(session, base_url=BASE_URL_AUTH)
+
 
 
 @pytest.fixture(scope="session")
@@ -53,6 +68,20 @@ def api_manager_payment(session:Session):
     """Фикстура для создания экземпляра ApiManagerPayment."""
     return ApiManagerPayment(session)
 
+@pytest.fixture
+def user_session():
+    user_pool = []
+
+    def _create_user_session():
+        session = requests.Session()
+        user_session = ApiManager(session)
+        user_pool.append(user_session)
+        return user_session
+
+    yield _create_user_session
+
+    for user in user_pool:
+        user.close_session()
 
 # ----------------------------
 # Данные для тестов
@@ -70,6 +99,15 @@ def test_user():
         "roles": ["USER"]
     }
 
+
+@pytest.fixture(scope="function")
+def creation_user_data(test_user):
+    updated_data = test_user.copy()
+    updated_data.update({
+        "verified": True,
+        "banned": False
+    })
+    return updated_data
 
 @pytest.fixture()
 def test_movie():
@@ -102,48 +140,59 @@ def test_poster():
 
 
 @pytest.fixture()
-def movie(admin_api: ApiManagerAuth, requester: CustomRequester, test_movie: dict):
+def movie(test_movie: dict, super_admin: User):
     """Создание фильма для использования в тесте."""
-    response = requester.send_request(
-        method="POST",
-        base_url=BASE_URL_MOVIES,
-        endpoint=MOVIE_ENDPOINT,
-        data=test_movie,
-        expected_status=201 # Падение теста, если пользователь не создан
-    )
+    response = super_admin.api.movies_api.create_movie(test_movie)
     response_data = response.json()
     movie_created = test_movie.copy()
     movie_created["id"] = response_data["id"]
 
     yield movie_created
-    if movie_created.get("id"):  # Удаляем тестовый фильм
-        delete_resource(requester, del_res=movie_created, url_for_delete=BASE_URL_MOVIES, endpoint_for_delete="/movies")
-
-
-def delete_resource(requester: CustomRequester, del_res: dict, url_for_delete: str,
-                    endpoint_for_delete: str):
-    try:  # Удаление тестового ресурса после отработки теста, но тест не падает, если не удастся удалить
-        requester.send_request(
-            method="DELETE",
-            base_url=url_for_delete,
-            endpoint=f"{endpoint_for_delete}/{del_res['id']}",
-            expected_status=200
-        )
+    # Удаляем тестовый фильм
+    try:
+        super_admin.api.user_api.delete_user(movie_created["id"])
     except Exception as e:
-        logging.warning(f"Не удалось удалить тестовый ресурс: {e}")
+        logging.warning(f"Не удалось удалить тестового пользователя: {e}")
 
 
 # ----------------------------
 # Аутентификация
 # ----------------------------
 
+@pytest.fixture
+def super_admin(user_session):
+    new_session = user_session()
+
+    super_admin = User(
+        SuperAdminCreds.USERNAME,
+        SuperAdminCreds.PASSWORD,
+        ["SUPER_ADMIN"],
+        new_session)
+
+    super_admin.api.auth_api.authenticate(super_admin.creds)
+    return super_admin
+
+
 @pytest.fixture()
-def admin_api(api_manager_auth: ApiManagerAuth):
+def admin_api(api_manager_auth: ApiManagerAuth, super_admin):
     """Аутентификация под админом для тестов с правами администратора."""
-    api_manager_auth.auth_api.authenticate(os.getenv("SUPER_ADMIN_EMAIL"),
-    os.getenv("SUPER_ADMIN_PASSWORD"))
+    api_manager_auth.auth_api.authenticate(super_admin.creds)
     return api_manager_auth
 
+
+@pytest.fixture
+def common_user(user_session, super_admin, creation_user_data):
+    new_session = user_session()
+
+    common_user = User(
+        creation_user_data['email'],
+        creation_user_data['password'],
+        list(Roles.USER.value),
+        new_session)
+
+    super_admin.api.user_api.create_user(creation_user_data)
+    common_user.api.auth_api.authenticate(common_user.creds)
+    return common_user
 
 @pytest.fixture()
 def authorized_user(api_manager_auth: ApiManagerAuth, registered_user: dict):
@@ -155,33 +204,35 @@ def authorized_user(api_manager_auth: ApiManagerAuth, registered_user: dict):
     return registered_user
 
 
-@pytest.fixture(autouse=True)
-def logout_before_test(api_manager_auth: ApiManagerAuth):
-    """Автоматический logout перед каждым тестом, только если пользователь залогинен."""
-    auth_headers = api_manager_auth.auth_api.headers
-    session_headers = getattr(api_manager_auth.session, "headers", {})
-
-    if "authorization" in auth_headers or "authorization" in session_headers:
-        api_manager_auth.auth_api.logout()
+# @pytest.fixture(autouse=True)
+# def logout_before_test(api_manager_auth: ApiManagerAuth):
+#     """Автоматический logout перед каждым тестом, только если пользователь залогинен."""
+#     auth_headers = api_manager_auth.auth_api.headers
+#     session_headers = getattr(api_manager_auth.session, "headers", {})
+#
+#     if "authorization" in auth_headers or "authorization" in session_headers:
+#         api_manager_auth.auth_api.logout()
 
 # ----------------------------
 # Регистрация пользователя
 # ----------------------------
 
 @pytest.fixture()
-def registered_user(requester: CustomRequester, test_user: dict):
+def registered_user(auth_requester: CustomRequester, test_user: dict, super_admin: User):
     """Фикстура для регистрации и получения данных зарегистрированного пользователя."""
-    response = requester.send_request(
+    response = auth_requester.send_request(
         method="POST",
-        base_url=BASE_URL_AUTH,
         endpoint=REGISTER_ENDPOINT,
         data=test_user,
-        expected_status=201 # Падение теста если пользователь не создан
+        expected_status=(201,) # Падение теста если пользователь не создан
     )
     response_data = response.json()
     registered = test_user.copy()
     registered["id"] = response_data["id"]
 
     yield registered
-    if registered.get("id"):  # Удаляем тестового пользователя
-        delete_resource(requester, del_res=registered, url_for_delete=BASE_URL_MOVIES, endpoint_for_delete="/user")
+    # Удаляем тестового пользователя
+    try:
+        super_admin.api.user_api.delete_user(registered["id"])
+    except Exception as e:
+        logging.warning(f"Не удалось удалить тестового пользователя: {e}")

@@ -14,5 +14,14 @@ REGISTER_ENDPOINT = "/register"
 LOGOUT_ENDPOINT = "/logout"
 
 MOVIE_ENDPOINT = "/movies"
+USER_ENDPOINT = "/user"
 
 PAYMENT_CREATE_ENDPOINT = "/create"
+
+from enum import Enum
+
+
+class Roles(Enum):
+    USER = "USER"
+    ADMIN = "ADMIN"
+    SUPER_ADMIN = "SUPER_ADMIN"

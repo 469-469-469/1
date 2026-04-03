@@ -1,7 +1,9 @@
 from typing import Union
 
 import pytest
-from tests.api.api_manager import ApiManagerMovies, ApiManagerAuth
+
+from entities.user import User
+from utils.api.api_manager import ApiManagerMovies, ApiManagerAuth, ApiManager
 from faker import Faker
 import logging
 
@@ -12,38 +14,37 @@ MISSING = object()
 
 class TestMoviesAPIHappyPath:
 
-    def test_create_movie(self, admin_api: ApiManagerAuth, test_movie: dict,
-                          api_manager_movies: ApiManagerMovies):
+    def test_create_movie(self, super_admin: User, test_movie: dict):
         # Создание фильма
         logger.info("Позитивный тест. Создание фильма")
 
         data = test_movie
-        response = api_manager_movies.movies_api.create_movie(data)
+        response = super_admin.api.movies_api.create_movie(data)
         response_created = response.json()
         assert "id" in response_created
         assert "name" in response_created
         assert "price" in response_created
         assert "description" in response_created
 
-    def test_get_one_movie(self, api_manager_movies: ApiManagerMovies, movie: dict):
+    def test_get_one_movie(self, super_admin: User, movie: dict):
         # Получение фильма
         logger.info("Позитивный тест. Получение фильма")
 
-        response = api_manager_movies.movies_api.get_movie(movie["id"])
+        response = super_admin.api.movies_api.get_movie(movie["id"])
         response_got = response.json()
         assert "id" in response_got
         assert "name" in response_got
         assert "price" in response_got
         assert "description" in response_got
 
-    def test_change_movie(self, admin_api:ApiManagerAuth,api_manager_movies: ApiManagerMovies,movie: dict):
+    def test_change_movie(self, super_admin: User, movie: dict):
         # Редактирование фильма
         logger.info("Позитивный тест. Редактирование фильма")
 
         data = movie.copy()
         data["name"] = fake.sentence(nb_words=3)
         data["description"] = fake.sentence(nb_words=8)
-        response = api_manager_movies.movies_api.change_movie(movie["id"], data)
+        response = super_admin.api.movies_api.change_movie(movie["id"], data)
         response_changed = response.json()
 
         assert "id" in response_changed
@@ -51,11 +52,11 @@ class TestMoviesAPIHappyPath:
         assert response_changed["name"] == data["name"]
         assert response_changed["description"] == data["description"]
 
-    def test_delete_movie(self,admin_api: ApiManagerAuth,api_manager_movies: ApiManagerMovies,movie: dict):
+    def test_delete_movie(self, super_admin: User, movie: dict):
         # Удаление фильма
         logger.info("Позитивный тест. Удаление фильма")
-        api_manager_movies.movies_api.delete_movie(movie["id"])
-        api_manager_movies.movies_api.get_movie(movie["id"], 404)
+        super_admin.api.movies_api.delete_movie(movie["id"])
+        super_admin.api.movies_api.get_movie(movie["id"], (404,))
 
 
     @pytest.mark.parametrize("field_get, value_get", [
@@ -66,7 +67,7 @@ class TestMoviesAPIHappyPath:
         ("maxPrice", 2),    # Граничное значение
         ("genreId", 1)      # Граничное значение
     ])
-    def test_get_poster(self, api_manager_movies: ApiManagerMovies, test_poster: dict, field_get: str,
+    def test_get_poster(self, super_admin: User, test_poster: dict, field_get: str,
                         value_get: Union[str, None, object]):
         # Получение афиши с фильмами
         logger.info(f"Позитивный тест. Получение афиши. Проверка поля {field_get}={value_get}")
@@ -83,7 +84,7 @@ class TestMoviesAPIHappyPath:
             if data.get("minPrice", 0) > data.get("maxPrice", 0):
                 data["minPrice"] = data["maxPrice"] - 1
 
-        response = api_manager_movies.movies_api.get_poster_movie(data)
+        response = super_admin.api.movies_api.get_poster_movie(data)
         response_data = response.json()
 
         # Проверки
@@ -93,7 +94,7 @@ class TestMoviesAPIHappyPath:
         assert "page" in response_data
         assert "pageSize" in response_data
 
-        api_manager_movies.auth_api.logout()
+        super_admin.api.auth_api.logout()
 
         if response_data["movies"]:
             assert "id" in response_data["movies"][0]
@@ -108,7 +109,7 @@ class TestMoviesAPINegative:
         ("name", ""),
         ("name", MISSING)
     ])
-    def test_create_movie(self, admin_api: ApiManagerAuth, test_movie: dict, api_manager_movies: ApiManagerMovies,
+    def test_create_movie(self, super_admin: User, test_movie: dict,
                           field_create_negative: str, value_create_negative: Union[str, None, object]):
         # Создание фильма
         logger.info(f"Негативный тест. Создание фильма. Проверка поля {field_create_negative}={value_create_negative}")
@@ -119,12 +120,12 @@ class TestMoviesAPINegative:
         else:
             data[field_create_negative] = value_create_negative
 
-        expected_status = 400
+        expected_status = (400,)
         if field_create_negative == "not_access":
-            api_manager_movies.auth_api.logout()
-            expected_status = 401
+            super_admin.api.auth_api.logout()
+            expected_status = (401,)
 
-        api_manager_movies.movies_api.create_movie(data, expected_status)
+        super_admin.api.movies_api.create_movie(data, expected_status)
 
 
     @pytest.mark.parametrize("field_negative, value_negative", [
@@ -141,7 +142,7 @@ class TestMoviesAPINegative:
         ("maxPrice", "abc"),# Невалидные значения
         ("genreId", "abc")  # Невалидные значения
     ])
-    def test_get_poster_negative(self, api_manager_movies: ApiManagerMovies, test_poster: dict, field_negative: "str",
+    def test_get_poster_negative(self, super_admin: User, test_poster: dict, field_negative: "str",
                                  value_negative: Union[str, None, object]):
         # Получение афиши с фильмами
         logger.info(f"Негативный тест. Получение афиши с фильмами. Проверка поля {field_negative}={value_negative}")
@@ -149,5 +150,5 @@ class TestMoviesAPINegative:
         data = test_poster.copy()
         data[field_negative] = value_negative
 
-        expected_status = 400
-        api_manager_movies.movies_api.get_poster_movie(data, expected_status)
+        expected_status = (400,)
+        super_admin.api.movies_api.get_poster_movie(data, expected_status)
