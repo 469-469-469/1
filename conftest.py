@@ -172,7 +172,7 @@ def super_admin(user_session):
     super_admin.api.auth_api.authenticate(super_admin.creds)
     return super_admin
 
-#
+#а
 # @pytest.fixture()
 # def admin_api(api_manager_auth: super_admin):
 #     """Аутентификация под админом для тестов с правами администратора."""
