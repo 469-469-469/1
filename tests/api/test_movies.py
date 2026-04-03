@@ -3,7 +3,7 @@ from typing import Union
 import pytest
 
 from entities.user import User
-from utils.api.api_manager import ApiManagerMovies, ApiManagerAuth, ApiManager
+from utils.api.api_manager import ApiManager
 from faker import Faker
 import logging
 

@@ -8,12 +8,12 @@ import pytest
 import requests
 from requests import Session
 
-from constants import REGISTER_ENDPOINT, BASE_URL_MOVIES, MOVIE_ENDPOINT, BASE_URL_AUTH, BASE_URL_PAYMENT, USER_ENDPOINT
+from constants import REGISTER_ENDPOINT, BASE_URL_MOVIES, BASE_URL_AUTH, BASE_URL_PAYMENT
 from constants import Roles
 from custom_requester.custom_requester import CustomRequester
 from entities.user import User
 from resources.user_creds import SuperAdminCreds
-from utils.api.api_manager import ApiManager, ApiManagerMovies, ApiManagerAuth
+from utils.api.api_manager import ApiManager
 from utils.data_generator import DataGenerator
 
 
@@ -54,19 +54,19 @@ def auth_requester(session: requests.Session):
 @pytest.fixture(scope="session")
 def api_manager_auth(session:Session):
     """Фикстура для создания экземпляра ApiManagerAuth."""
-    return ApiManagerAuth(session)
+    return ApiManager(session)
 
 
 @pytest.fixture(scope="session")
 def api_manager_movies(session:Session):
     """Фикстура для создания экземпляра ApiManagerMovies."""
-    return ApiManagerMovies(session)
+    return ApiManager(session)
 
 
 @pytest.fixture(scope="session")
 def api_manager_payment(session:Session):
     """Фикстура для создания экземпляра ApiManagerPayment."""
-    return ApiManagerPayment(session)
+    return ApiManager(session)
 
 @pytest.fixture
 def user_session():
@@ -101,7 +101,7 @@ def test_user():
 
 
 @pytest.fixture(scope="function")
-def creation_user_data(test_user):
+def creation_user_data(test_user: dict):
     updated_data = test_user.copy()
     updated_data.update({
         "verified": True,
@@ -172,16 +172,16 @@ def super_admin(user_session):
     super_admin.api.auth_api.authenticate(super_admin.creds)
     return super_admin
 
-
-@pytest.fixture()
-def admin_api(api_manager_auth: ApiManagerAuth, super_admin):
-    """Аутентификация под админом для тестов с правами администратора."""
-    api_manager_auth.auth_api.authenticate(super_admin.creds)
-    return api_manager_auth
+#
+# @pytest.fixture()
+# def admin_api(api_manager_auth: super_admin):
+#     """Аутентификация под админом для тестов с правами администратора."""
+#     api_manager_auth.auth_api.authenticate(super_admin.creds)
+#     return api_manager_auth
 
 
 @pytest.fixture
-def common_user(user_session, super_admin, creation_user_data):
+def common_user(user_session, super_admin: User, creation_user_data):
     new_session = user_session()
 
     common_user = User(
@@ -195,27 +195,19 @@ def common_user(user_session, super_admin, creation_user_data):
     return common_user
 
 @pytest.fixture()
-def authorized_user(api_manager_auth: ApiManagerAuth, registered_user: dict):
+def authorized_user(super_admin: User, registered_user: dict):
     """Аутентификация зарегистрированного пользователя."""
-    api_manager_auth.auth_api.authenticate(
+    super_admin.api.auth_api.authenticate(
         registered_user["email"],
         registered_user["password"]
     )
     return registered_user
 
 
-# @pytest.fixture(autouse=True)
-# def logout_before_test(api_manager_auth: ApiManagerAuth):
-#     """Автоматический logout перед каждым тестом, только если пользователь залогинен."""
-#     auth_headers = api_manager_auth.auth_api.headers
-#     session_headers = getattr(api_manager_auth.session, "headers", {})
-#
-#     if "authorization" in auth_headers or "authorization" in session_headers:
-#         api_manager_auth.auth_api.logout()
-
 # ----------------------------
 # Регистрация пользователя
 # ----------------------------
+
 
 @pytest.fixture()
 def registered_user(auth_requester: CustomRequester, test_user: dict, super_admin: User):

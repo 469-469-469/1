@@ -3,7 +3,6 @@ from typing import Union
 import pytest
 
 from entities.user import User
-from utils.api.api_manager import ApiManagerAuth
 import logging
 
 logger = logging.getLogger(__name__)

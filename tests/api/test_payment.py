@@ -1,5 +1,4 @@
 from entities.user import User
-from utils.api.api_manager import ApiManagerPayment, ApiManagerAuth
 import logging
 
 logger = logging.getLogger(__name__)
