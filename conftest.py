@@ -183,6 +183,7 @@ def super_admin(user_session):
 @pytest.fixture
 def common_user(user_session, super_admin, creation_user_data):
     creation_user_data["email"] = DataGenerator.generate_random_email()
+    creation_user_data["fullName"] = DataGenerator.generate_random_name()
     new_session = user_session()
 
     common_user = User(
