@@ -1,7 +1,4 @@
 import logging
-import os
-
-from dotenv import load_dotenv
 import random
 from faker import Faker
 import pytest
@@ -18,9 +15,6 @@ from utils.data_generator import DataGenerator
 
 
 faker = Faker()
-
-# Загружаем логин пароль Администратора из .env
-load_dotenv()
 
 # ----------------------------
 # Сессия и HTTP-клиенты
