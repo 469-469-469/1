@@ -87,16 +87,16 @@ def user_session():
 # Данные для тестов
 # ----------------------------
 
-@pytest.fixture()
+@pytest.fixture
 def test_user():
-    """Генерация случайного пользователя для тестов."""
     random_password = DataGenerator.generate_random_password()
+
     return {
         "email": DataGenerator.generate_random_email(),
         "fullName": DataGenerator.generate_random_name(),
         "password": random_password,
         "passwordRepeat": random_password,
-        "roles": ["USER"]
+        "roles": [Roles.USER.value]
     }
 
 
@@ -166,7 +166,7 @@ def super_admin(user_session):
     super_admin = User(
         SuperAdminCreds.USERNAME,
         SuperAdminCreds.PASSWORD,
-        ["SUPER_ADMIN"],
+        [Roles.SUPER_ADMIN.value],
         new_session)
 
     super_admin.api.auth_api.authenticate(super_admin.creds)
@@ -181,13 +181,14 @@ def super_admin(user_session):
 
 
 @pytest.fixture
-def common_user(user_session, super_admin: User, creation_user_data):
+def common_user(user_session, super_admin, creation_user_data):
+    creation_user_data["email"] = DataGenerator.generate_random_email()
     new_session = user_session()
 
     common_user = User(
         creation_user_data['email'],
         creation_user_data['password'],
-        list(Roles.USER.value),
+        [Roles.USER.value],
         new_session)
 
     super_admin.api.user_api.create_user(creation_user_data)
@@ -210,16 +211,16 @@ def authorized_user(super_admin: User, registered_user: dict):
 
 
 @pytest.fixture()
-def registered_user(auth_requester: CustomRequester, test_user: dict, super_admin: User):
+def registered_user(auth_requester: CustomRequester, creation_user_data: dict, super_admin: User):
     """Фикстура для регистрации и получения данных зарегистрированного пользователя."""
     response = auth_requester.send_request(
         method="POST",
         endpoint=REGISTER_ENDPOINT,
-        data=test_user,
+        data=creation_user_data,
         expected_status=(201,) # Падение теста если пользователь не создан
     )
     response_data = response.json()
-    registered = test_user.copy()
+    registered = creation_user_data.copy()
     registered["id"] = response_data["id"]
 
     yield registered
